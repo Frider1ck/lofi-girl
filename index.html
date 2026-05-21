@@ -42,5 +42,93 @@
     <p>Stream unavailable</p>
     <a href="https://www.youtube.com/watch?v=jfKfPfyJRdk" target="_blank" rel="noopener">Open on YouTube →</a>
   </div>
+
+  <script>
+    const PIPED_INSTANCES = [
+      'https://pipedapi.kavin.rocks',
+      'https://pipedapi.adminforge.de',
+      'https://piped-api.garudalinux.org'
+    ];
+    const VIDEO_ID = 'jfKfPfyJRdk';
+
+    function getSavedVolume() {
+      const saved = localStorage.getItem('lofi-volume');
+      return saved !== null ? parseFloat(saved) : 0.7;
+    }
+
+    async function fetchHlsUrl(instance) {
+      const resp = await fetch(`${instance}/streams/${VIDEO_ID}`);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const data = await resp.json();
+      if (!data.hls) throw new Error('no hls field');
+      return data.hls;
+    }
+
+    async function loadStream() {
+      const video = document.getElementById('stream');
+      let hlsUrl = null;
+
+      for (const instance of PIPED_INSTANCES) {
+        try {
+          hlsUrl = await fetchHlsUrl(instance);
+          break;
+        } catch (e) {
+          console.warn(`Piped instance failed (${instance}):`, e.message);
+        }
+      }
+
+      if (!hlsUrl) {
+        document.getElementById('error').classList.remove('hidden');
+        return;
+      }
+
+      const vol = getSavedVolume();
+
+      if (Hls.isSupported()) {
+        const hls = new Hls({ autoStartLoad: true });
+        hls.loadSource(hlsUrl);
+        hls.attachMedia(video);
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          video.muted = false;
+          video.volume = vol;
+          video.play().catch(() => {
+            // Autoplay blocked — stay muted until user interacts
+            video.muted = true;
+            document.addEventListener('click', () => {
+              video.muted = false;
+              video.volume = vol;
+            }, { once: true });
+          });
+        });
+        hls.on(Hls.Events.ERROR, (_e, data) => {
+          if (data.fatal) {
+            document.getElementById('error').classList.remove('hidden');
+          }
+        });
+      } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+        // Safari native HLS support
+        video.src = hlsUrl;
+        video.addEventListener('loadedmetadata', () => {
+          video.muted = false;
+          video.volume = vol;
+          video.play().catch(() => {});
+        });
+      } else {
+        document.getElementById('error').classList.remove('hidden');
+      }
+    }
+
+    // Volume slider wiring
+    const volumeSlider = document.getElementById('volume');
+    volumeSlider.value = getSavedVolume() * 100;
+
+    volumeSlider.addEventListener('input', () => {
+      const vol = volumeSlider.value / 100;
+      document.getElementById('stream').volume = vol;
+      localStorage.setItem('lofi-volume', vol);
+    });
+
+    loadStream();
+  </script>
 </body>
 </html>
