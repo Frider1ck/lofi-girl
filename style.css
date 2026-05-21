@@ -32,7 +32,7 @@ body {
 
 .overlay.bottom {
   bottom: 0;
-  background: linear-gradient(transparent, rgba(0, 0, 0, 0.75));
+  background: linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.75));
   padding-top: 48px;
 }
 
