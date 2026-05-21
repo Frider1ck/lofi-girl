@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Lofi Girl</title>
   <link rel="stylesheet" href="style.css">
-  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
 </head>
 <body>
   <!-- Fullscreen video background -->
@@ -57,11 +57,17 @@
     }
 
     async function fetchHlsUrl(instance) {
-      const resp = await fetch(`${instance}/streams/${VIDEO_ID}`);
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      const data = await resp.json();
-      if (!data.hls) throw new Error('no hls field');
-      return data.hls;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5000);
+      try {
+        const resp = await fetch(`${instance}/streams/${VIDEO_ID}`, { signal: controller.signal });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const data = await resp.json();
+        if (!data.hls) throw new Error('no hls field');
+        return data.hls;
+      } finally {
+        clearTimeout(timer);
+      }
     }
 
     async function loadStream() {
@@ -91,13 +97,14 @@
         hls.on(Hls.Events.MANIFEST_PARSED, () => {
           video.muted = false;
           video.volume = vol;
-          video.play().catch(() => {
-            // Autoplay blocked — stay muted until user interacts
-            video.muted = true;
-            document.addEventListener('click', () => {
-              video.muted = false;
-              video.volume = vol;
-            }, { once: true });
+          video.play().catch((e) => {
+            if (e.name === 'NotAllowedError') {
+              video.muted = true;
+              document.addEventListener('click', () => {
+                video.muted = false;
+                video.volume = vol;
+              }, { once: true });
+            }
           });
         });
         hls.on(Hls.Events.ERROR, (_e, data) => {
@@ -111,7 +118,15 @@
         video.addEventListener('loadedmetadata', () => {
           video.muted = false;
           video.volume = vol;
-          video.play().catch(() => {});
+          video.play().catch((e) => {
+            if (e.name === 'NotAllowedError') {
+              video.muted = true;
+              document.addEventListener('click', () => {
+                video.muted = false;
+                video.volume = vol;
+              }, { once: true });
+            }
+          });
         });
       } else {
         document.getElementById('error').classList.remove('hidden');
